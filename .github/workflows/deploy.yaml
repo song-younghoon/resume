@@ -1,0 +1,43 @@
+name: Upload index.html to Cloudflare R2
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  upload-to-r2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve Cloudflare Account ID
+        id: resolve_account
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_R2_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          RESPONSE=$(curl -sS "https://api.cloudflare.com/client/v4/accounts" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json")
+
+          ACCOUNT_ID=$(echo "$RESPONSE" | jq -r '.result[0].id')
+
+          if [ -z "$ACCOUNT_ID" ] || [ "$ACCOUNT_ID" = "null" ]; then
+            echo "Failed to resolve Cloudflare account ID"
+            echo "$RESPONSE"
+            exit 1
+          fi
+
+          echo "account_id=${ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload index.html as songyounghoon.html
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_R2_API_TOKEN }}
+          accountId: ${{ steps.resolve_account.outputs.account_id }}
+          command: r2 object put songyounghoon-public/songyounghoon.html --file index.html
